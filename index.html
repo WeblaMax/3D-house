@@ -48,6 +48,11 @@ body.explore #hud{display:block}
 #joy{position:fixed;z-index:3;left:22px;bottom:calc(26px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:rgba(255,255,255,.2);border:2px solid rgba(255,255,255,.7);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);touch-action:none;display:none}
 #knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.9);box-shadow:0 4px 12px rgba(0,0,0,.25)}
 body.touch #joy{display:block}
+#aim{position:fixed;z-index:2;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35);display:none;pointer-events:none;transition:transform .15s}
+#aim.on{transform:scale(1.5);background:rgba(255,255,255,.6)}
+body.touch #aim{display:block}
+#grab{position:fixed;z-index:3;right:22px;bottom:calc(52px + env(safe-area-inset-bottom));min-height:64px;padding:0 24px;font-size:17px;display:none;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+#grab.on{display:block}
 #load{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:var(--bg);font-weight:600;color:var(--soft);transition:opacity .5s}
 #load.gone{opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.cue span{animation:none}}
@@ -68,7 +73,13 @@ body.touch #joy{display:block}
   </section>
   <section>
     <div class="card">
-      <h2>Living deschis și dormitor</h2>
+      <h2>Intrarea</h2>
+      <p>Ușa de stejar se deschide și intri direct în living.</p>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>Living cu ferestre până la tavan</h2>
       <div class="facts"><b>120 m²</b><b>2 camere</b><b>stejar deschis</b></div>
       <p>Totul e 3D live în browser, nu un video. Clientul vede casa din orice unghi.</p>
       <p class="note">Casă, nume și cifre de exemplu, pentru demo.</p>
@@ -76,13 +87,19 @@ body.touch #joy{display:block}
   </section>
   <section>
     <div class="card">
-      <h2>Ușa se deschide</h2>
-      <p>Încă puțin și ești înăuntru.</p>
+      <h2>Zona de masă</h2>
+      <p>Masa de stejar stă lângă geamul spre terasă, unde lumina intră toată ziua.</p>
     </div>
   </section>
   <section>
     <div class="card">
-      <h2>Ești înăuntru</h2>
+      <h2>Dormitorul</h2>
+      <p>Lemn cald, pat dublu și o fereastră mare spre grădină.</p>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>Plimbă-te singur</h2>
       <p>Mergi prin casă și mută mobila cum îți place.</p>
       <button id="go" type="button">Explorează casa</button>
     </div>
@@ -103,6 +120,8 @@ body.touch #joy{display:block}
     </div>
   </div>
   <div id="joy"><div id="knob"></div></div>
+  <div id="aim"></div>
+  <button id="grab" type="button">Mută</button>
 </div>
 
 <script>setTimeout(()=>{if(!window.__ok){const l=document.getElementById('load');l.textContent='Scena 3D nu s-a putut încărca. Reîncarcă pagina.'}},20000)</script>
@@ -116,7 +135,7 @@ const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
 if(touch)document.body.classList.add('touch');
 $('h1').innerHTML=touch?'<b>Joystick</b> (stânga jos): mergi prin casă':'<b>W A S D</b> sau săgețile: mergi prin casă';
 $('h2').innerHTML=touch?'<b>Trage cu degetul</b> pe ecran: te uiți în jur':'<b>Trage cu mouse-ul</b>: te uiți în jur';
-$('h3').innerHTML=touch?'<b>Atinge o piesă de mobilă</b> și trage: o muți':'<b>Apucă o piesă de mobilă</b> și trage: o muți';
+$('h3').innerHTML=touch?'<b>Ținta din mijloc</b> pe o piesă de mobilă, apoi <b>Mută</b>: o iei cu tine. <b>Lasă aici</b>: o pui jos':'<b>Apucă o piesă de mobilă</b> și trage: o muți';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
@@ -234,10 +253,17 @@ item('noptieră',BED,2.6,-3.55,0,P=>{P(.5,.45,.4,oak,0,.25,0);P(.46,.02,.36,'#a9
 item('fotoliu',BED,4.9,2.6,-Math.PI*.75,P=>{P(.85,.3,.85,fab,0,.3,0);P(.85,.5,.18,fab,0,.6,-.33);P(.16,.45,.85,fab,-.35,.4,0);P(.16,.45,.85,fab,.35,.4,0);legs(P,.36,.36,.15)});
 const rug=new THREE.Mesh(new THREE.PlaneGeometry(2.8,1.9),M('#e8dfcf'));rug.rotation.x=-Math.PI/2;rug.position.set(-3.3,.025,-1.75);rug.receiveShadow=true;scene.add(rug);
 
-/* traseul la scroll */
-const camPath=new THREE.CatmullRomCurve3([[-17,13,25],[-10,7.5,17],[-4,3,11],[-2.5,1.75,7.2],[-2.5,1.6,4.6],[-2.5,1.6,2.9]].map(a=>new THREE.Vector3(...a)));
-const lookPath=new THREE.CatmullRomCurve3([[0,1.2,0],[-.8,1.4,0],[-2.2,1.5,2],[-2.5,1.6,0],[-2.5,1.6,-2],[-2.5,1.55,-4.1]].map(a=>new THREE.Vector3(...a)));
-const START=new THREE.Vector3(-2.5,1.6,2.9);
+/* traseul la scroll: puncte de trecere și opriri (o oprire pe secțiune) */
+const PTS=[
+ [[-17,13,25],[0,1.2,0]],[[-9,6,15],[-1.5,1.4,1]],[[-2.5,1.7,7.2],[-2.5,1.6,0]],[[-2.5,1.6,2.9],[-2.5,1.5,-4]],
+ [[-5.3,1.7,3.2],[-2.6,1,-2]],[[.9,1.7,-3.2],[-1.4,.9,2.2]],[[.4,1.6,.2],[3,1.5,.2]],[[2.6,1.6,.2],[4.5,1.2,-1.5]],
+ [[2.4,1.7,3.1],[4.2,.6,-2.6]]];
+const STOPS=[0,3,4,5,8,8];
+const V=a=>new THREE.Vector3(...a);
+const camPath=new THREE.CatmullRomCurve3(PTS.map(q=>V(q[0])));
+const lookPath=new THREE.CatmullRomCurve3(PTS.map(q=>V(q[1])));
+const LAST=PTS[PTS.length-1];
+function idxAt(p){const n=STOPS.length-1,x=clamp(p,0,1)*n,i=Math.min(Math.floor(x),n-1),f=ss(.12,.88,x-i);return STOPS[i]+(STOPS[i+1]-STOPS[i])*f}
 
 let explore=false,pT=0,pS=0,coolUntil=0;
 const player={x:0,z:0,yaw:0,pitch:0};
@@ -248,11 +274,12 @@ addEventListener('scroll',readScroll,{passive:true});
 
 function enter(){
   if(explore)return;explore=true;pS=pT=1;
-  Object.assign(player,{x:START.x,z:START.z,yaw:0,pitch:-.02});
+  const[c,l]=LAST,dx=l[0]-c[0],dz=l[2]-c[2];
+  Object.assign(player,{x:c[0],z:c[2],yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(l[1]-c[1],Math.hypot(dx,dz))});
   document.body.classList.add('explore');document.documentElement.style.overflow='hidden';
   canvas.style.touchAction='none'}
 function leave(){
-  explore=false;select(null);resetJoy();pT=0;coolUntil=performance.now()+1500;ptrs.clear();keys.clear();
+  explore=false;drop();aimed=null;setGrab();select(null);resetJoy();pT=0;coolUntil=performance.now()+1500;ptrs.clear();keys.clear();
   document.body.classList.remove('explore');document.documentElement.style.overflow='';
   canvas.style.touchAction='auto';
   scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
@@ -268,7 +295,7 @@ function pushOut(r){
   const opts=[[player.x-r.x0+R,-1,0],[r.x1-player.x+R,1,0],[player.z-r.z0+R,0,-1],[r.z1-player.z+R,0,1]].sort((a,b)=>a[0]-b[0]);
   player.x+=opts[0][1]*opts[0][0];player.z+=opts[0][2]*opts[0][0]}
 function collide(){
-  const fr=items.map(g=>{bb.setFromObject(g);return{x0:bb.min.x,x1:bb.max.x,z0:bb.min.z,z1:bb.max.z}});
+  const fr=items.filter(g=>g!==carry&&!g.userData.moving).map(g=>{bb.setFromObject(g);return{x0:bb.min.x,x1:bb.max.x,z0:bb.min.z,z1:bb.max.z}});
   for(let i=0;i<2;i++){for(const r of walls)pushOut(r);for(const r of fr)pushOut(r)}
   player.x=clamp(player.x,-30,30);player.z=clamp(player.z,-30,30)}
 
@@ -301,11 +328,11 @@ canvas.addEventListener('pointerdown',e=>{
   if(!explore)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);
   setRay(e);const hit=ray.intersectObjects(pickMeshes,false)[0];
   const p={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,mode:'look'};
-  if(hit&&hit.distance<9&&ray.ray.intersectPlane(floor,fp)){
+  if(!touch&&hit&&hit.distance<9&&ray.ray.intersectPlane(floor,fp)){
     const g=hit.object.userData.item;
     if(![...ptrs.values()].some(q=>q.item===g)){
       Object.assign(p,{mode:'drag',item:g,ox:g.position.x-fp.x,oz:g.position.z-fp.z,ex:extents(g)});
-      select(g);g.position.y=.04}}
+      select(g);g.position.y=.04;g.userData.moving=true}}
   ptrs.set(e.pointerId,p)});
 canvas.addEventListener('pointermove',e=>{
   const p=ptrs.get(e.pointerId);if(!p)return;
@@ -313,10 +340,26 @@ canvas.addEventListener('pointermove',e=>{
   else{setRay(e);if(ray.ray.intersectPlane(floor,fp)){p.item.position.x=fp.x+p.ox;p.item.position.z=fp.z+p.oz;keepInRoom(p.item,p.ex)}}
   p.x=e.clientX;p.y=e.clientY});
 function endPtr(e){const p=ptrs.get(e.pointerId);if(!p)return;ptrs.delete(e.pointerId);
-  if(p.mode==='drag'){p.item.position.y=0}
-  else if(Math.hypot(e.clientX-p.sx,e.clientY-p.sy)<6)select(null)}
+  if(p.mode==='drag'){p.item.position.y=0;p.item.userData.moving=false}
+  else if(!touch&&Math.hypot(e.clientX-p.sx,e.clientY-p.sy)<6)select(null)}
 canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',endPtr);
-$('rot').onclick=()=>{if(!selected)return;selected.rotation.y+=Math.PI/4;selected.updateMatrixWorld(true);keepInRoom(selected)};
+/* pe telefon: ținta din mijloc + butonul Mută */
+let carry=null,carryD=1.6,aimed=null;const center=new THREE.Vector2(0,0),grabB=$('grab'),aimEl=$('aim');
+function setGrab(){grabB.classList.toggle('on',!!(carry||aimed));grabB.textContent=carry?'Lasă aici':'Mută';aimEl.classList.toggle('on',!!aimed||!!carry)}
+function aim(){
+  if(carry)return;ray.setFromCamera(center,camera);const h=ray.intersectObjects(pickMeshes,false)[0];
+  const g=h&&h.distance<4.5?h.object.userData.item:null;
+  if(g!==aimed){aimed=g;select(g);setGrab()}}
+function drop(){if(!carry)return;carry.position.y=0;carry=null;aimed=null;select(null);setGrab()}
+grabB.onclick=()=>{
+  if(carry)return drop();
+  if(!aimed)return;carry=aimed;
+  carryD=clamp(Math.hypot(carry.position.x-player.x,carry.position.z-player.z),1.3,2.6);
+  carry.userData.ex=extents(carry);carry.position.y=.04;setGrab()};
+function carryStep(){
+  const sy=Math.sin(player.yaw),cy=Math.cos(player.yaw),ex=carry.userData.ex;
+  carry.position.x=player.x-sy*carryD-ex.cx;carry.position.z=player.z-cy*carryD-ex.cz;keepInRoom(carry,ex)}
+$('rot').onclick=()=>{if(!selected)return;selected.rotation.y+=Math.PI/4;selected.updateMatrixWorld(true);if(selected===carry){carry.position.y=0;carry.userData.ex=extents(carry);carry.position.y=.04}keepInRoom(selected)};
 
 /* păstrează pozițiile mobilei la reîncărcarea paginii */
 const hot=window.claude?.hot;
@@ -333,9 +376,10 @@ renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),.05);
   if(!explore){
     pS+=(pT-pS)*Math.min(1,dt*6);if(Math.abs(pT-pS)<1e-4)pS=pT;
-    camPath.getPoint(pS,camera.position);lookPath.getPoint(pS,tmp);camera.lookAt(tmp);
-    camera.fov=50+(exploreFov()-50)*ss(.7,1,pS);
-    door.rotation.y=ss(.5,.78,pS)*1.55;
+    const f=idxAt(pS),t=f/(PTS.length-1);
+    camPath.getPoint(t,camera.position);lookPath.getPoint(t,tmp);camera.lookAt(tmp);
+    camera.fov=50+(exploreFov()-50)*ss(2,3,f);
+    door.rotation.y=ss(1.6,2.7,f)*1.55;
     if(pT>.995&&pS>.99&&performance.now()>coolUntil)enter();
   }else{
     let f=0,s=0;
@@ -345,6 +389,7 @@ renderer.setAnimationLoop(()=>{
     const sp=2.3*dt,sy=Math.sin(player.yaw),cy=Math.cos(player.yaw);
     player.x+=(-sy*f+cy*s)*sp;player.z+=(-cy*f-sy*s)*sp;
     collide();
+    if(touch){if(carry)carryStep();else aim()}
     camera.position.set(player.x,1.6,player.z);camera.rotation.set(player.pitch,player.yaw,0);
     camera.fov+=(exploreFov()-camera.fov)*Math.min(1,dt*4);
     door.rotation.y=1.55}
