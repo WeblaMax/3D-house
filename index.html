@@ -125,9 +125,11 @@ body.touch #aim{display:block}
 </div>
 
 <script>setTimeout(()=>{if(!window.__ok){const l=document.getElementById('load');l.textContent='Scena 3D nu s-a putut încărca. Reîncarcă pagina.'}},20000)</script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 {
 const $=id=>document.getElementById(id);
 const canvas=$('c');
@@ -147,18 +149,21 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,touch?1.5:2));
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.05;
+renderer.toneMappingExposure=1;
 
 const scene=new THREE.Scene();
-const sky=new THREE.Color('#d6e3e6');
-scene.background=sky;
-scene.fog=new THREE.Fog(sky,35,95);
+/* cer cu degrade și lumină de mediu pentru reflexii */
+{const c=document.createElement('canvas');c.width=16;c.height=256;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);
+  gr.addColorStop(0,'#8fb6cf');gr.addColorStop(.45,'#cfe0e6');gr.addColorStop(.5,'#ece9df');gr.addColorStop(1,'#b9bf9f');g.fillStyle=gr;g.fillRect(0,0,16,256);
+  const t=new THREE.CanvasTexture(c);t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;scene.background=t}
+scene.fog=new THREE.Fog('#e4e6dc',40,110);
+try{const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.55;pm.dispose()}catch(e){}
 const camera=new THREE.PerspectiveCamera(50,1,.05,200);
 camera.rotation.order='YXZ';
 
-scene.add(new THREE.HemisphereLight('#fbf4ea','#8a8f6a',1.5));
+scene.add(new THREE.HemisphereLight('#fbf4ea','#8a8f6a',.75));
 const sun=new THREE.DirectionalLight('#fff0d8',2.4);
-sun.position.set(-12,18,14);
+sun.position.set(-15,13,11);
 sun.castShadow=true;
 sun.shadow.mapSize.set(touch?1024:2048,touch?1024:2048);
 Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:1,far:60});
@@ -176,10 +181,22 @@ function planks(){
     g.fillStyle='rgba(70,45,20,.3)';g.fillRect(0,r*32,512,1.5)}
   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,2);
   t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t}
-const wallM=M('#f2ece2'),oakM=M('#c49b6a',{roughness:.6}),roofM=M('#4a443d'),frameM=M('#2e2b27',{roughness:.5});
-const floorM=M('#ffffff',{map:planks(),roughness:.55});
-const ceilM=M('#faf7f2'),pathM=M('#ddd5c7'),grassM=M('#97b06f'),leafM=M('#6f8e4c',{flatShading:true});
-const glassM=new THREE.MeshStandardMaterial({color:'#b3cdd8',transparent:true,opacity:.25,roughness:.05,metalness:.1,depthWrite:false});
+const aniso=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+function tex(draw,rx=1,ry=rx,S=256){const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');draw(g,S);
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=aniso;return t}
+const dots=(g,S,lo,hi,n,sz)=>{for(let i=0;i<n;i++){const v=lo+Math.random()*(hi-lo)|0;g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(Math.random()*S,Math.random()*S,sz,sz)}};
+const base=(g,S,v=255)=>{g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(0,0,S,S)};
+const plasterT=tex((g,S)=>{base(g,S,246);dots(g,S,228,255,7000,2)});
+const grassT=tex((g,S)=>{base(g,S,215);dots(g,S,150,255,12000,2)},45);
+const fabT=tex((g,S)=>{base(g,S,238);for(let i=0;i<S;i+=2){g.fillStyle=`rgba(0,0,0,${.03+Math.random()*.04})`;g.fillRect(0,i,S,1);g.fillRect(i,0,1,S)}dots(g,S,205,255,3000,1)},3);
+const grainT=tex((g,S)=>{base(g,S,232);for(let y=0;y<S;y++){const v=215+Math.sin(y*.21+Math.sin(y*.05)*3)*14+Math.random()*10|0;g.fillStyle=`rgba(${v},${v-6},${v-12},.55)`;g.fillRect(0,y,S,1)}
+  for(let k=0;k<5;k++){g.strokeStyle='rgba(90,60,30,.12)';g.lineWidth=1;g.beginPath();const y0=Math.random()*S;for(let x=0;x<=S;x+=8)g.lineTo(x,y0+Math.sin(x*.03+k)*6);g.stroke()}});
+const stoneT=tex((g,S)=>{base(g,S,190);for(let y=0;y<4;y++)for(let x=0;x<2;x++){const v=225+Math.random()*25|0;g.fillStyle=`rgb(${v},${v-3},${v-8})`;g.fillRect(x*128+3,y*64+3,122,58)}dots(g,S,170,250,2500,2)},1,5);
+const concT=tex((g,S)=>{base(g,S,235);dots(g,S,200,255,6000,3)},4);
+const wallM=M('#f2ece2',{map:plasterT}),oakM=M('#c49b6a',{roughness:.55,map:grainT}),roofM=M('#4a443d',{map:concT}),frameM=M('#2e2b27',{roughness:.4,metalness:.4});
+const floorM=M('#ffffff',{map:planks(),roughness:.42});
+const ceilM=M('#faf7f2'),pathM=M('#ece6da',{map:stoneT}),grassM=M('#a3b97a',{map:grassT,roughness:1}),leafM=M('#6f8e4c',{flatShading:true});
+const glassM=new THREE.MeshStandardMaterial({color:'#b9d2dc',transparent:true,opacity:.22,roughness:.03,metalness:.2,envMapIntensity:1.6,depthWrite:false});
 
 const walls=[];
 function box(w,h,d,mat,x,y,z,{collide=false,cast=true,parent=scene}={}){
@@ -227,15 +244,25 @@ box(.04,.3,.06,frameM,1.05,1.05,.05,{parent:door});
 /* mobilă */
 const items=[],pickMeshes=[];
 const LIV={x0:-5.9,x1:1.4,z0:-3.9,z1:3.9},BED={x0:1.6,x1:5.9,z0:-3.9,z1:3.9};
+const fab='#d8c9b2',fab2='#e7dccb',oak='#c49b6a',dark='#3a332b';
+const MAPS={[fab]:fabT,[fab2]:fabT,'#b9a587':fabT,[oak]:grainT,'#a98457':grainT};
+const blobG=new THREE.PlaneGeometry(1,1);
+const blobM=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:.55,map:tex((g,S)=>{const r=g.createRadialGradient(S/2,S/2,0,S/2,S/2,S/2);r.addColorStop(0,'rgba(40,28,15,.75)');r.addColorStop(.55,'rgba(40,28,15,.35)');r.addColorStop(1,'rgba(40,28,15,0)');g.fillStyle=r;g.fillRect(0,0,S,S)},1,1,64)});
+const bb=new THREE.Box3(),tb=new THREE.Box3();
+function boxOf(g){bb.makeEmpty();g.updateWorldMatrix(true,true);g.traverse(m=>{if(m.isMesh&&!m.userData.blob)bb.union(tb.setFromObject(m))});return bb}
 function item(name,room,x,z,ry,build){
-  const g=new THREE.Group();g.name=name;g.userData.room=room;g.position.set(x,0,z);g.rotation.y=ry;
-  const P=(w,h,d,col,px,py,pz,o={})=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(col,o));m.position.set(px,py,pz);m.castShadow=m.receiveShadow=true;g.add(m);return m};
+  const g=new THREE.Group();g.name=name;g.userData.room=room;
+  const P=(w,h,d,col,px,py,pz,o={})=>{const mn=Math.min(w,h,d),r=Math.min(.045,mn*.3);
+    const geo=mn>.03?new RoundedBoxGeometry(w,h,d,2,r):new THREE.BoxGeometry(w,h,d);
+    const m=new THREE.Mesh(geo,M(col,{map:MAPS[col]||null,roughness:col===oak?.55:.9,...o}));m.position.set(px,py,pz);m.castShadow=m.receiveShadow=true;g.add(m);return m};
   const C=(r1,r2,h,col,px,py,pz,o={})=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,14),M(col,o));m.position.set(px,py,pz);m.castShadow=m.receiveShadow=true;g.add(m);return m};
   const B=(r,col,px,py,pz)=>{const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r,1),M(col,{flatShading:true}));m.position.set(px,py,pz);m.castShadow=true;g.add(m);return m};
   build(P,C,B);
   g.traverse(m=>{if(m.isMesh){m.userData.item=g;pickMeshes.push(m)}});
+  boxOf(g);const sh=new THREE.Mesh(blobG,blobM);sh.userData.blob=true;sh.rotation.x=-Math.PI/2;
+  sh.scale.set(bb.max.x-bb.min.x+.45,bb.max.z-bb.min.z+.45,1);sh.position.set((bb.max.x+bb.min.x)/2,.013,(bb.max.z+bb.min.z)/2);sh.position.y=.03;sh.renderOrder=1;g.add(sh);
+  g.position.set(x,0,z);g.rotation.y=ry;
   scene.add(g);items.push(g);return g}
-const fab='#d8c9b2',fab2='#e7dccb',oak='#c49b6a',dark='#3a332b';
 const legs=(P,w,d,h,col=dark)=>{for(const sx of[-1,1])for(const sz of[-1,1])P(.05,h,.05,col,sx*w,h/2,sz*d)};
 item('canapea',LIV,-3.3,-2.9,0,P=>{P(2.2,.3,.95,fab,0,.3,0);P(2.2,.55,.2,fab,0,.6,-.38);P(.2,.55,.95,fab,-1,.42,0);P(.2,.55,.95,fab,1,.42,0);
   P(.9,.12,.72,fab2,-.47,.5,.06);P(.9,.12,.72,fab2,.47,.5,.06);legs(P,1,.38,.15)});
@@ -286,7 +313,7 @@ function leave(){
 $('go').onclick=enter;$('back').onclick=leave;$('ok').onclick=()=>{$('hint').style.display='none'};
 
 /* coliziuni */
-const R=.28,bb=new THREE.Box3();
+const R=.28;
 function pushOut(r){
   const cx=clamp(player.x,r.x0,r.x1),cz=clamp(player.z,r.z0,r.z1);
   let dx=player.x-cx,dz=player.z-cz;const d2=dx*dx+dz*dz;
@@ -295,7 +322,7 @@ function pushOut(r){
   const opts=[[player.x-r.x0+R,-1,0],[r.x1-player.x+R,1,0],[player.z-r.z0+R,0,-1],[r.z1-player.z+R,0,1]].sort((a,b)=>a[0]-b[0]);
   player.x+=opts[0][1]*opts[0][0];player.z+=opts[0][2]*opts[0][0]}
 function collide(){
-  const fr=items.filter(g=>g!==carry&&!g.userData.moving).map(g=>{bb.setFromObject(g);return{x0:bb.min.x,x1:bb.max.x,z0:bb.min.z,z1:bb.max.z}});
+  const fr=items.filter(g=>g!==carry&&!g.userData.moving).map(g=>{boxOf(g);return{x0:bb.min.x,x1:bb.max.x,z0:bb.min.z,z1:bb.max.z}});
   for(let i=0;i<2;i++){for(const r of walls)pushOut(r);for(const r of fr)pushOut(r)}
   player.x=clamp(player.x,-30,30);player.z=clamp(player.z,-30,30)}
 
@@ -321,7 +348,7 @@ function setRay(e){const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.l
 function glow(g,on){g.traverse(m=>{if(m.isMesh&&m.material.emissive&&!m.userData.base){m.userData.base={c:m.material.emissive.getHex(),i:m.material.emissiveIntensity}}
   if(m.isMesh&&m.userData.base){if(on){m.material.emissive.set('#8a6a3a');m.material.emissiveIntensity=.35}else{m.material.emissive.setHex(m.userData.base.c);m.material.emissiveIntensity=m.userData.base.i}}})}
 function select(g){if(selected===g)return;if(selected)glow(selected,false);selected=g;if(g)glow(g,true);$('rot').classList.toggle('on',!!g)}
-function extents(g){const y=g.position.y;bb.setFromObject(g);return{hx:(bb.max.x-bb.min.x)/2,hz:(bb.max.z-bb.min.z)/2,cx:(bb.max.x+bb.min.x)/2-g.position.x,cz:(bb.max.z+bb.min.z)/2-g.position.z,y}}
+function extents(g){const y=g.position.y;boxOf(g);return{hx:(bb.max.x-bb.min.x)/2,hz:(bb.max.z-bb.min.z)/2,cx:(bb.max.x+bb.min.x)/2-g.position.x,cz:(bb.max.z+bb.min.z)/2-g.position.z,y}}
 function keepInRoom(g,ex=extents(g)){const r=g.userData.room;
   g.position.x=clamp(g.position.x,r.x0+ex.hx-ex.cx,r.x1-ex.hx-ex.cx);g.position.z=clamp(g.position.z,r.z0+ex.hz-ex.cz,r.z1-ex.hz-ex.cz)}
 canvas.addEventListener('pointerdown',e=>{
