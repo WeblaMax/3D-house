@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Casa 3D interactivă</title>
+<meta name="claude:search" content="Demo de site pentru o firmă de construcții cu o casă 3D live în browser. La derulare camera zboară spre o casă modernă și intră pe ușă; apoi vizitatorul se plimbă prin living și dormitor cu joystick pe telefon sau WASD pe calculator și mută mobila cu degetul sau mouse-ul. Tonuri bej și stejar deschis, făcută cu Three.js. Seamănă cu un tur virtual imobiliar sau un configurator de interior.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efe7db,#1c1915);--ink:light-dark(#2a231b,#f4ece1);--soft:light-dark(#5c5043,#cfc3b3);--panel:light-dark(rgba(250,246,239,.9),rgba(30,26,21,.88));--line:light-dark(rgba(42,35,27,.14),rgba(244,236,225,.16));--oak:#b98a56;--acc:#1f4a6b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+#c{position:fixed;inset:0;width:100vw;height:100lvh;display:block;z-index:0;touch-action:auto}
+#story{position:relative;z-index:1;pointer-events:none}
+#story section{min-height:100svh;display:flex;align-items:flex-end;padding:20px 16px calc(28px + env(safe-area-inset-bottom))}
+#story section:first-child{align-items:flex-start;padding-top:calc(20px + env(safe-area-inset-top))}
+.card{pointer-events:auto;max-width:430px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px 20px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 10px 30px rgba(30,20,10,.15)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;color:var(--oak);font-size:15px;margin-bottom:6px}
+.brand i{width:14px;height:14px;border-radius:4px;background:var(--oak);display:inline-block}
+h1,h2{margin:0 0 8px;line-height:1.05;font-weight:800;letter-spacing:-.01em}
+h1{font-size:clamp(32px,7vw,50px)}
+h2{font-size:clamp(26px,5.5vw,38px)}
+p{margin:0 0 8px;color:var(--soft)}
+.note{font-size:13px;color:var(--soft);opacity:.85;margin:6px 0 0}
+.cue{margin-top:10px;font-weight:600;color:var(--acc);display:flex;align-items:center;gap:8px}
+.cue span{display:inline-block;animation:bob 1.6s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(5px)}}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.facts b{background:light-dark(#fff,#2a251f);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:14px;font-weight:600}
+button{font:600 16px/1 Figtree,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:0;cursor:pointer;background:var(--acc);color:#fff}
+button.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+button:focus-visible{outline:3px solid var(--oak);outline-offset:2px}
+#hud{display:none}
+body.explore #story{visibility:hidden}
+body.explore #hud{display:block}
+#top{position:fixed;z-index:3;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none}
+#top>*{pointer-events:auto}
+#hint{max-width:360px;font-size:14px;padding:12px 14px}
+#hint p{margin:0 0 4px;color:var(--ink)}
+#hint b{color:var(--acc)}
+#hint button{margin-top:6px;min-height:36px;font-size:14px}
+#acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#rot{display:none}
+#rot.on{display:inline-flex;align-items:center}
+#joy{position:fixed;z-index:3;left:22px;bottom:calc(26px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:rgba(255,255,255,.2);border:2px solid rgba(255,255,255,.7);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);touch-action:none;display:none}
+#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.9);box-shadow:0 4px 12px rgba(0,0,0,.25)}
+body.touch #joy{display:block}
+#load{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:var(--bg);font-weight:600;color:var(--soft);transition:opacity .5s}
+#load.gone{opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.cue span{animation:none}}
+</style>
+</head>
+<body>
+<div id="load">Se încarcă scena 3D…</div>
+<canvas id="c"></canvas>
+
+<main id="story">
+  <section>
+    <div class="card">
+      <div class="brand"><i></i>Casa Stejar</div>
+      <h1>Intră în casă înainte să fie construită</h1>
+      <p>Derulează în jos: camera zboară spre casă și intră pe ușă. Apoi te plimbi singur prin camere.</p>
+      <div class="cue"><span>↓</span> Derulează</div>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>Living deschis și dormitor</h2>
+      <div class="facts"><b>120 m²</b><b>2 camere</b><b>stejar deschis</b></div>
+      <p>Totul e 3D live în browser, nu un video. Clientul vede casa din orice unghi.</p>
+      <p class="note">Casă, nume și cifre de exemplu, pentru demo.</p>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>Ușa se deschide</h2>
+      <p>Încă puțin și ești înăuntru.</p>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>Ești înăuntru</h2>
+      <p>Mergi prin casă și mută mobila cum îți place.</p>
+      <button id="go" type="button">Explorează casa</button>
+    </div>
+  </section>
+</main>
+
+<div id="hud">
+  <div id="top">
+    <div class="card" id="hint">
+      <p id="h1"></p>
+      <p id="h2"></p>
+      <p id="h3"></p>
+      <button class="ghost" id="ok" type="button">Am înțeles</button>
+    </div>
+    <div id="acts">
+      <button class="ghost" id="rot" type="button">Rotește mobila</button>
+      <button class="ghost" id="back" type="button">Înapoi la tur</button>
+    </div>
+  </div>
+  <div id="joy"><div id="knob"></div></div>
+</div>
+
+<script>setTimeout(()=>{if(!window.__ok){const l=document.getElementById('load');l.textContent='Scena 3D nu s-a putut încărca. Reîncarcă pagina.'}},20000)</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+{
+const $=id=>document.getElementById(id);
+const canvas=$('c');
+const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
+if(touch)document.body.classList.add('touch');
+$('h1').innerHTML=touch?'<b>Joystick</b> (stânga jos): mergi prin casă':'<b>W A S D</b> sau săgețile: mergi prin casă';
+$('h2').innerHTML=touch?'<b>Trage cu degetul</b> pe ecran: te uiți în jur':'<b>Trage cu mouse-ul</b>: te uiți în jur';
+$('h3').innerHTML=touch?'<b>Atinge o piesă de mobilă</b> și trage: o muți':'<b>Apucă o piesă de mobilă</b> și trage: o muți';
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})}
+catch(e){$('load').textContent='Browserul tău nu poate afișa 3D (WebGL).';throw e}
+renderer.setPixelRatio(Math.min(devicePixelRatio,touch?1.5:2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.05;
+
+const scene=new THREE.Scene();
+const sky=new THREE.Color('#d6e3e6');
+scene.background=sky;
+scene.fog=new THREE.Fog(sky,35,95);
+const camera=new THREE.PerspectiveCamera(50,1,.05,200);
+camera.rotation.order='YXZ';
+
+scene.add(new THREE.HemisphereLight('#fbf4ea','#8a8f6a',1.5));
+const sun=new THREE.DirectionalLight('#fff0d8',2.4);
+sun.position.set(-12,18,14);
+sun.castShadow=true;
+sun.shadow.mapSize.set(touch?1024:2048,touch?1024:2048);
+Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:1,far:60});
+sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;
+scene.add(sun);
+for(const x of[-3,4]){const l=new THREE.PointLight('#ffd7a3',5,10,1);l.position.set(x,2.6,-.5);scene.add(l)}
+
+/* materiale */
+const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.85,...o});
+function planks(){
+  const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
+  for(let r=0;r<16;r++){let x=-(r%3)*90;while(x<512){const len=160+Math.random()*140;
+    g.fillStyle=`hsl(${30+Math.random()*4},${36+Math.random()*10}%,${60+Math.random()*9}%)`;g.fillRect(x,r*32,len,32);
+    g.fillStyle='rgba(70,45,20,.28)';g.fillRect(x,r*32,2,32);x+=len}
+    g.fillStyle='rgba(70,45,20,.3)';g.fillRect(0,r*32,512,1.5)}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,2);
+  t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t}
+const wallM=M('#f2ece2'),oakM=M('#c49b6a',{roughness:.6}),roofM=M('#4a443d'),frameM=M('#2e2b27',{roughness:.5});
+const floorM=M('#ffffff',{map:planks(),roughness:.55});
+const ceilM=M('#faf7f2'),pathM=M('#ddd5c7'),grassM=M('#97b06f'),leafM=M('#6f8e4c',{flatShading:true});
+const glassM=new THREE.MeshStandardMaterial({color:'#b3cdd8',transparent:true,opacity:.25,roughness:.05,metalness:.1,depthWrite:false});
+
+const walls=[];
+function box(w,h,d,mat,x,y,z,{collide=false,cast=true,parent=scene}={}){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);
+  m.castShadow=cast;m.receiveShadow=mat!==glassM;parent.add(m);
+  if(collide)walls.push({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2});return m}
+
+/* teren */
+const ground=new THREE.Mesh(new THREE.CircleGeometry(70,48),grassM);
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+box(5.2,.12,2.4,oakM,-2.5,.06,5.3,{cast:false});
+box(1.5,.05,9,pathM,-2.5,.025,11,{cast:false});
+for(const[x,z,s]of[[-10,-6,1.3],[9,-7,1.6],[-11,4,1.1],[11,3,1.4],[7,11,1.2],[-9,13,1.5],[3,-12,1.8],[-15,-2,1.2]]){
+  const tr=new THREE.Mesh(new THREE.CylinderGeometry(.13,.18,1.6*s,7),M('#6b5440'));tr.position.set(x,.8*s,z);tr.castShadow=true;scene.add(tr);
+  const f=new THREE.Mesh(new THREE.IcosahedronGeometry(1.3*s,1),leafM);f.position.set(x,2.1*s,z);f.castShadow=true;scene.add(f);
+  walls.push({x0:x-.3,x1:x+.3,z0:z-.3,z1:z+.3})}
+for(const[x,z,w]of[[-7.4,4.6,2.2],[3.5,4.9,4]]){box(w,.55,.6,leafM,x,.28,z,{collide:true})}
+
+/* casa: 12 x 8 m, pereți 3 m, goluri 2.4 m */
+const H=3,T=.2,OP=2.4;
+function wall(axis,at,segs){
+  for(const[a,b,t]of segs){const w=b-a,c=(a+b)/2;
+    const P=(len,h,y,mat,o)=>axis==='x'?box(len,h,o?.d??T,mat,o?.c??c,y,at,o):box(o?.d??T,h,len,mat,at,y,o?.c??c,o);
+    if(t==='s'||t==='w'){P(w,H,H/2,t==='w'?oakM:wallM,{collide:true});continue}
+    P(w,H-OP,OP+(H-OP)/2,wallM);
+    if(t==='g'){P(w,OP,OP/2,glassM,{collide:true,cast:false,d:.04});
+      P(w,.07,.035,frameM,{d:T+.02});P(w,.07,OP-.035,frameM,{d:T+.02});
+      P(.07,OP,OP/2,frameM,{c:a+.035,d:T+.02});P(.07,OP,OP/2,frameM,{c:b-.035,d:T+.02});
+      if(w>2.4)P(.05,OP,OP/2,frameM,{c,d:T+.02})}}}
+wall('x',4,[[-6.1,-5.2,'s'],[-5.2,-3.1,'g'],[-3.1,-1.9,'o'],[-1.9,.9,'g'],[.9,1.8,'w'],[1.8,4.8,'g'],[4.8,6.1,'w']]);
+wall('x',-4,[[-6.1,-5,'s'],[-5,-1.5,'g'],[-1.5,3,'s'],[3,5,'g'],[5,6.1,'s']]);
+wall('z',-6,[[-3.9,-1,'s'],[-1,1.6,'g'],[1.6,3.9,'s']]);
+wall('z',6,[[-3.9,3.9,'w']]);
+wall('z',1.5,[[-3.9,-.4,'s'],[-.4,.8,'o'],[.8,3.9,'s']]);
+box(12,.1,8,floorM,0,-.03,0,{cast:false});
+box(13.2,.3,9.4,roofM,0,3.15,0,{cast:false});
+box(13.24,.08,9.44,oakM,0,3.02,0,{cast:false});
+box(11.8,.02,7.8,ceilM,0,2.98,0,{cast:false});
+
+/* ușa */
+const door=new THREE.Group();door.position.set(-3.1,0,4);scene.add(door);
+box(1.18,2.38,.05,oakM,.6,1.19,0,{parent:door});
+box(.04,.3,.06,frameM,1.05,1.05,.05,{parent:door});
+
+/* mobilă */
+const items=[],pickMeshes=[];
+const LIV={x0:-5.9,x1:1.4,z0:-3.9,z1:3.9},BED={x0:1.6,x1:5.9,z0:-3.9,z1:3.9};
+function item(name,room,x,z,ry,build){
+  const g=new THREE.Group();g.name=name;g.userData.room=room;g.position.set(x,0,z);g.rotation.y=ry;
+  const P=(w,h,d,col,px,py,pz,o={})=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(col,o));m.position.set(px,py,pz);m.castShadow=m.receiveShadow=true;g.add(m);return m};
+  const C=(r1,r2,h,col,px,py,pz,o={})=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,14),M(col,o));m.position.set(px,py,pz);m.castShadow=m.receiveShadow=true;g.add(m);return m};
+  const B=(r,col,px,py,pz)=>{const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r,1),M(col,{flatShading:true}));m.position.set(px,py,pz);m.castShadow=true;g.add(m);return m};
+  build(P,C,B);
+  g.traverse(m=>{if(m.isMesh){m.userData.item=g;pickMeshes.push(m)}});
+  scene.add(g);items.push(g);return g}
+const fab='#d8c9b2',fab2='#e7dccb',oak='#c49b6a',dark='#3a332b';
+const legs=(P,w,d,h,col=dark)=>{for(const sx of[-1,1])for(const sz of[-1,1])P(.05,h,.05,col,sx*w,h/2,sz*d)};
+item('canapea',LIV,-3.3,-2.9,0,P=>{P(2.2,.3,.95,fab,0,.3,0);P(2.2,.55,.2,fab,0,.6,-.38);P(.2,.55,.95,fab,-1,.42,0);P(.2,.55,.95,fab,1,.42,0);
+  P(.9,.12,.72,fab2,-.47,.5,.06);P(.9,.12,.72,fab2,.47,.5,.06);legs(P,1,.38,.15)});
+item('măsuță',LIV,-3.3,-1.45,0,P=>{P(1.1,.06,.6,oak,0,.4,0);legs(P,.5,.24,.37)});
+item('fotoliu',LIV,-5.1,-1.2,Math.PI/2,P=>{P(.85,.3,.85,fab,0,.3,0);P(.85,.5,.18,fab,0,.6,-.33);P(.16,.45,.85,fab,-.35,.4,0);P(.16,.45,.85,fab,.35,.4,0);P(.55,.1,.6,fab2,0,.5,.06);legs(P,.36,.36,.15)});
+item('masă',LIV,-.6,1.2,0,P=>{P(1.6,.05,.85,oak,0,.74,0);legs(P,.72,.35,.72)});
+const chair=(x,z,ry)=>item('scaun',LIV,x,z,ry,P=>{P(.45,.05,.45,oak,0,.46,0);P(.45,.42,.04,oak,0,.7,-.21);legs(P,.19,.19,.44,oak)});
+chair(-1.05,.45,0);chair(-.15,.45,0);chair(-1.05,1.95,Math.PI);chair(-.15,1.95,Math.PI);
+const plant=(room,x,z,s=1)=>item('plantă',room,x,z,0,(P,C,B)=>{C(.22*s,.17*s,.42*s,'#d9d0c2',0,.21*s,0);B(.33*s,'#5f8a4a',0,.62*s,0);B(.24*s,'#6f9a52',.14*s,.85*s,.06*s);B(.2*s,'#557d42',-.12*s,.95*s,-.05*s)});
+plant(LIV,-5.5,3.4,1.2);plant(LIV,1,-3.4);plant(BED,5.5,3.4);
+item('lampă',LIV,-4.75,-3.45,0,(P,C)=>{C(.18,.2,.04,dark,0,.02,0);C(.02,.02,1.5,dark,0,.77,0);C(.16,.26,.3,'#f4ead8',0,1.62,0,{emissive:'#ffdca8',emissiveIntensity:.6})});
+item('pat',BED,4.1,-2.75,0,P=>{P(1.75,.32,2.1,oak,0,.18,0);P(1.62,.2,1.98,'#f8f5f0',0,.44,0);P(1.75,.95,.08,oak,0,.5,-1.05);
+  P(.6,.12,.35,fab2,-.4,.6,-.75);P(.6,.12,.35,fab2,.4,.6,-.75);P(1.66,.06,1.1,'#b9a587',0,.57,.4)});
+item('noptieră',BED,2.6,-3.55,0,P=>{P(.5,.45,.4,oak,0,.25,0);P(.46,.02,.36,'#a98457',0,.48,0);legs(P,.2,.15,.05)});
+item('fotoliu',BED,4.9,2.6,-Math.PI*.75,P=>{P(.85,.3,.85,fab,0,.3,0);P(.85,.5,.18,fab,0,.6,-.33);P(.16,.45,.85,fab,-.35,.4,0);P(.16,.45,.85,fab,.35,.4,0);legs(P,.36,.36,.15)});
+const rug=new THREE.Mesh(new THREE.PlaneGeometry(2.8,1.9),M('#e8dfcf'));rug.rotation.x=-Math.PI/2;rug.position.set(-3.3,.025,-1.75);rug.receiveShadow=true;scene.add(rug);
+
+/* traseul la scroll */
+const camPath=new THREE.CatmullRomCurve3([[-17,13,25],[-10,7.5,17],[-4,3,11],[-2.5,1.75,7.2],[-2.5,1.6,4.6],[-2.5,1.6,2.9]].map(a=>new THREE.Vector3(...a)));
+const lookPath=new THREE.CatmullRomCurve3([[0,1.2,0],[-.8,1.4,0],[-2.2,1.5,2],[-2.5,1.6,0],[-2.5,1.6,-2],[-2.5,1.55,-4.1]].map(a=>new THREE.Vector3(...a)));
+const START=new THREE.Vector3(-2.5,1.6,2.9);
+
+let explore=false,pT=0,pS=0,coolUntil=0;
+const player={x:0,z:0,yaw:0,pitch:0};
+const tmp=new THREE.Vector3();
+function exploreFov(){return camera.aspect<1?78:66}
+function readScroll(){const max=document.documentElement.scrollHeight-innerHeight;pT=max>0?clamp(scrollY/max,0,1):0}
+addEventListener('scroll',readScroll,{passive:true});
+
+function enter(){
+  if(explore)return;explore=true;pS=pT=1;
+  Object.assign(player,{x:START.x,z:START.z,yaw:0,pitch:-.02});
+  document.body.classList.add('explore');document.documentElement.style.overflow='hidden';
+  canvas.style.touchAction='none'}
+function leave(){
+  explore=false;select(null);resetJoy();pT=0;coolUntil=performance.now()+1500;ptrs.clear();keys.clear();
+  document.body.classList.remove('explore');document.documentElement.style.overflow='';
+  canvas.style.touchAction='auto';
+  scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+$('go').onclick=enter;$('back').onclick=leave;$('ok').onclick=()=>{$('hint').style.display='none'};
+
+/* coliziuni */
+const R=.28,bb=new THREE.Box3();
+function pushOut(r){
+  const cx=clamp(player.x,r.x0,r.x1),cz=clamp(player.z,r.z0,r.z1);
+  let dx=player.x-cx,dz=player.z-cz;const d2=dx*dx+dz*dz;
+  if(d2>=R*R)return;
+  if(d2>1e-9){const d=Math.sqrt(d2),k=(R-d)/d;player.x+=dx*k;player.z+=dz*k;return}
+  const opts=[[player.x-r.x0+R,-1,0],[r.x1-player.x+R,1,0],[player.z-r.z0+R,0,-1],[r.z1-player.z+R,0,1]].sort((a,b)=>a[0]-b[0]);
+  player.x+=opts[0][1]*opts[0][0];player.z+=opts[0][2]*opts[0][0]}
+function collide(){
+  const fr=items.map(g=>{bb.setFromObject(g);return{x0:bb.min.x,x1:bb.max.x,z0:bb.min.z,z1:bb.max.z}});
+  for(let i=0;i<2;i++){for(const r of walls)pushOut(r);for(const r of fr)pushOut(r)}
+  player.x=clamp(player.x,-30,30);player.z=clamp(player.z,-30,30)}
+
+/* tastatură */
+const keys=new Set();
+addEventListener('keydown',e=>{if(!explore)return;const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){keys.add(k);e.preventDefault()}});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+addEventListener('blur',()=>keys.clear());
+
+/* joystick */
+const joy=$('joy'),knob=$('knob');let jv={x:0,y:0},jid=null;
+function joyAt(e){const r=joy.getBoundingClientRect(),m=r.width/2;let x=e.clientX-r.left-m,y=e.clientY-r.top-m;const d=Math.hypot(x,y),lim=m-20;if(d>lim){x*=lim/d;y*=lim/d}
+  knob.style.transform=`translate(${x}px,${y}px)`;jv={x:x/lim,y:y/lim}}
+function resetJoy(){jid=null;jv={x:0,y:0};knob.style.transform=''}
+joy.addEventListener('pointerdown',e=>{e.preventDefault();jid=e.pointerId;joy.setPointerCapture(jid);joyAt(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)joyAt(e)});
+for(const t of['pointerup','pointercancel'])joy.addEventListener(t,e=>{if(e.pointerId===jid)resetJoy()});
+
+/* privit + mutat mobila */
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),floor=new THREE.Plane(new THREE.Vector3(0,1,0),0),fp=new THREE.Vector3();
+const ptrs=new Map();let selected=null;
+function setRay(e){const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,camera)}
+function glow(g,on){g.traverse(m=>{if(m.isMesh&&m.material.emissive&&!m.userData.base){m.userData.base={c:m.material.emissive.getHex(),i:m.material.emissiveIntensity}}
+  if(m.isMesh&&m.userData.base){if(on){m.material.emissive.set('#8a6a3a');m.material.emissiveIntensity=.35}else{m.material.emissive.setHex(m.userData.base.c);m.material.emissiveIntensity=m.userData.base.i}}})}
+function select(g){if(selected===g)return;if(selected)glow(selected,false);selected=g;if(g)glow(g,true);$('rot').classList.toggle('on',!!g)}
+function extents(g){const y=g.position.y;bb.setFromObject(g);return{hx:(bb.max.x-bb.min.x)/2,hz:(bb.max.z-bb.min.z)/2,cx:(bb.max.x+bb.min.x)/2-g.position.x,cz:(bb.max.z+bb.min.z)/2-g.position.z,y}}
+function keepInRoom(g,ex=extents(g)){const r=g.userData.room;
+  g.position.x=clamp(g.position.x,r.x0+ex.hx-ex.cx,r.x1-ex.hx-ex.cx);g.position.z=clamp(g.position.z,r.z0+ex.hz-ex.cz,r.z1-ex.hz-ex.cz)}
+canvas.addEventListener('pointerdown',e=>{
+  if(!explore)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);
+  setRay(e);const hit=ray.intersectObjects(pickMeshes,false)[0];
+  const p={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,mode:'look'};
+  if(hit&&hit.distance<9&&ray.ray.intersectPlane(floor,fp)){
+    const g=hit.object.userData.item;
+    if(![...ptrs.values()].some(q=>q.item===g)){
+      Object.assign(p,{mode:'drag',item:g,ox:g.position.x-fp.x,oz:g.position.z-fp.z,ex:extents(g)});
+      select(g);g.position.y=.04}}
+  ptrs.set(e.pointerId,p)});
+canvas.addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId);if(!p)return;
+  if(p.mode==='look'){const k=touch?.0065:.0045;player.yaw-=(e.clientX-p.x)*k;player.pitch=clamp(player.pitch-(e.clientY-p.y)*k,-1.2,1.2)}
+  else{setRay(e);if(ray.ray.intersectPlane(floor,fp)){p.item.position.x=fp.x+p.ox;p.item.position.z=fp.z+p.oz;keepInRoom(p.item,p.ex)}}
+  p.x=e.clientX;p.y=e.clientY});
+function endPtr(e){const p=ptrs.get(e.pointerId);if(!p)return;ptrs.delete(e.pointerId);
+  if(p.mode==='drag'){p.item.position.y=0}
+  else if(Math.hypot(e.clientX-p.sx,e.clientY-p.sy)<6)select(null)}
+canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',endPtr);
+$('rot').onclick=()=>{if(!selected)return;selected.rotation.y+=Math.PI/4;selected.updateMatrixWorld(true);keepInRoom(selected)};
+
+/* păstrează pozițiile mobilei la reîncărcarea paginii */
+const hot=window.claude?.hot;
+function state(){return{items:items.map(g=>[+g.position.x.toFixed(3),+g.position.z.toFixed(3),+g.rotation.y.toFixed(4)])}}
+hot?.snapshot?.(state);
+function restore(d){if(Array.isArray(d?.items)&&d.items.length===items.length)d.items.forEach(([x,z,r],i)=>{if([x,z,r].every(Number.isFinite)){items[i].position.set(x,0,z);items[i].rotation.y=r}})}
+if(hot?.ready)hot.ready(restore);else restore(hot?.data);
+
+/* buclă */
+function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();readScroll();
+const clock=new THREE.Clock();let first=true;
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),.05);
+  if(!explore){
+    pS+=(pT-pS)*Math.min(1,dt*6);if(Math.abs(pT-pS)<1e-4)pS=pT;
+    camPath.getPoint(pS,camera.position);lookPath.getPoint(pS,tmp);camera.lookAt(tmp);
+    camera.fov=50+(exploreFov()-50)*ss(.7,1,pS);
+    door.rotation.y=ss(.5,.78,pS)*1.55;
+    if(pT>.995&&pS>.99&&performance.now()>coolUntil)enter();
+  }else{
+    let f=0,s=0;
+    if(keys.has('w')||keys.has('arrowup'))f+=1;if(keys.has('s')||keys.has('arrowdown'))f-=1;
+    if(keys.has('d')||keys.has('arrowright'))s+=1;if(keys.has('a')||keys.has('arrowleft'))s-=1;
+    f-=jv.y;s+=jv.x;const L=Math.hypot(f,s);if(L>1){f/=L;s/=L}
+    const sp=2.3*dt,sy=Math.sin(player.yaw),cy=Math.cos(player.yaw);
+    player.x+=(-sy*f+cy*s)*sp;player.z+=(-cy*f-sy*s)*sp;
+    collide();
+    camera.position.set(player.x,1.6,player.z);camera.rotation.set(player.pitch,player.yaw,0);
+    camera.fov+=(exploreFov()-camera.fov)*Math.min(1,dt*4);
+    door.rotation.y=1.55}
+  camera.updateProjectionMatrix();
+  renderer.render(scene,camera);
+  if(first){first=false;window.__ok=true;$('load').classList.add('gone')}});
+}
+</script>
+</body>
+</html>
